@@ -726,6 +726,11 @@
                 <button class="secondary" id="listModeBtn">List</button>
                 <button class="secondary" id="gridModeBtn">Grid</button>
             </div>
+            <div class="mode-buttons">
+                <button class="secondary" id="saveProjectBtn">Save Project</button>
+                <button class="secondary" id="loadProjectBtn">Load Project</button>
+                <input type="file" id="projectFileInput" accept=".vidproj" style="display: none;">
+            </div>
         </div>
 
         <div class="clip-list" id="clipList"></div>
@@ -891,6 +896,7 @@
 
     <script src="shared.js"></script>
     <script src="libs/gif.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script>
         const uploadArea = document.getElementById('uploadArea');
         const fileInput = document.getElementById('fileInput');
@@ -1076,6 +1082,9 @@
         const viewControls = document.getElementById('viewControls');
         const listModeBtn = document.getElementById('listModeBtn');
         const gridModeBtn = document.getElementById('gridModeBtn');
+        const saveProjectBtn = document.getElementById('saveProjectBtn');
+        const loadProjectBtn = document.getElementById('loadProjectBtn');
+        const projectFileInput = document.getElementById('projectFileInput');
         const clipModal = document.getElementById('clipModal');
         const clipModalContent = document.getElementById('clipModalContent');
         const clipModalClose = document.getElementById('clipModalClose');
@@ -1158,6 +1167,14 @@
 
         listModeBtn.addEventListener('click', () => setViewMode('list'));
         gridModeBtn.addEventListener('click', () => setViewMode('grid'));
+        saveProjectBtn.addEventListener('click', () => saveProject());
+        loadProjectBtn.addEventListener('click', () => projectFileInput.click());
+        projectFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                loadProject(e.target.files[0]);
+                e.target.value = '';
+            }
+        });
 
         clipModal.addEventListener('click', (e) => {
             if (e.target === clipModal) {
@@ -1197,6 +1214,258 @@
             hideCropOverlay();
             bottomCropInput.value = 0;
             setStatus('Upload at least one clip to edit or merge.');
+        }
+
+        // Save/Load Project Functions
+        async function saveProject() {
+            if (!clips || clips.length === 0) {
+                alert('No clips to save. Please add clips first.');
+                return;
+            }
+
+            loading.classList.add('active');
+            loading.textContent = 'Saving project...';
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+
+            try {
+                const zip = new JSZip();
+
+                // Save settings
+                const settings = {
+                    fps: fpsSelector.value,
+                    format: formatSelector.value,
+                    size: sizeSelector.value,
+                    frameSkip: frameSkip.value,
+                    bottomCrop: bottomCropInput.value,
+                    webmBitrate: webmBitrate.value,
+                    mp4Bitrate: mp4Bitrate.value,
+                    gifQuality: gifQuality.value,
+                    gifDither: gifDither.value,
+                    cropRect: cropRect,
+                    viewMode: viewMode
+                };
+
+                // Save clips metadata
+                const clipsMetadata = clips.map((clip, clipIndex) => ({
+                    id: clip.id,
+                    name: clip.name,
+                    width: clip.width,
+                    height: clip.height,
+                    duration: clip.duration,
+                    totalFrames: clip.totalFrames,
+                    startFrame: clip.startFrame,
+                    endFrame: clip.endFrame,
+                    currentFrame: clip.currentFrame,
+                    cropRect: clip.cropRect,
+                    nativeFps: clip.nativeFps,
+                    bitrate: clip.bitrate,
+                    framesCount: clip.frames ? clip.frames.length : 0,
+                    clipIndex: clipIndex
+                }));
+
+                const metadata = {
+                    version: '1.0',
+                    settings: settings,
+                    clips: clipsMetadata,
+                    timestamp: new Date().toISOString()
+                };
+
+                zip.file('metadata.json', JSON.stringify(metadata, null, 2));
+
+                // Save frames as PNG images
+                let totalFrames = 0;
+                clips.forEach(clip => {
+                    if (clip.frames) totalFrames += clip.frames.length;
+                });
+
+                let savedFrames = 0;
+                for (let clipIndex = 0; clipIndex < clips.length; clipIndex++) {
+                    const clip = clips[clipIndex];
+                    if (!clip.frames || clip.frames.length === 0) continue;
+
+                    const clipFolder = zip.folder(`clip_${clipIndex}`);
+
+                    for (let frameIndex = 0; frameIndex < clip.frames.length; frameIndex++) {
+                        const imageData = clip.frames[frameIndex];
+
+                        // Convert ImageData to PNG blob
+                        const canvas = document.createElement('canvas');
+                        canvas.width = imageData.width;
+                        canvas.height = imageData.height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.putImageData(imageData, 0, 0);
+
+                        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                        clipFolder.file(`frame_${frameIndex}.png`, blob);
+
+                        savedFrames++;
+                        const progress = Math.round((savedFrames / totalFrames) * 100);
+                        progressBar.style.width = `${progress}%`;
+                        loading.textContent = `Saving frames: ${savedFrames}/${totalFrames} (${progress}%)`;
+
+                        // Allow UI updates
+                        if (frameIndex % 10 === 0) {
+                            await new Promise(resolve => setTimeout(resolve, 0));
+                        }
+                    }
+                }
+
+                // Generate ZIP file
+                loading.textContent = 'Compressing project...';
+                const blob = await zip.generateAsync({
+                    type: 'blob',
+                    compression: 'DEFLATE',
+                    compressionOptions: { level: 6 }
+                });
+
+                // Download
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `video-project-${Date.now()}.vidproj`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                setStatus('Project saved successfully!');
+            } catch (error) {
+                console.error('Error saving project:', error);
+                alert('Failed to save project: ' + error.message);
+                setStatus('Error saving project.');
+            } finally {
+                loading.classList.remove('active');
+                progressContainer.style.display = 'none';
+            }
+        }
+
+        async function loadProject(file) {
+            loading.classList.add('active');
+            loading.textContent = 'Loading project...';
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+
+            try {
+                // Clear current project
+                reset();
+
+                const zip = await JSZip.loadAsync(file);
+
+                // Load metadata
+                const metadataFile = zip.file('metadata.json');
+                if (!metadataFile) {
+                    throw new Error('Invalid project file: metadata.json not found');
+                }
+
+                const metadataText = await metadataFile.async('text');
+                const metadata = JSON.parse(metadataText);
+
+                // Restore settings
+                if (metadata.settings) {
+                    fpsSelector.value = metadata.settings.fps || '16';
+                    formatSelector.value = metadata.settings.format || 'mp4';
+                    sizeSelector.value = metadata.settings.size || 'original';
+                    frameSkip.value = metadata.settings.frameSkip || '1';
+                    bottomCropInput.value = metadata.settings.bottomCrop || '0';
+                    webmBitrate.value = metadata.settings.webmBitrate || '6000000';
+                    mp4Bitrate.value = metadata.settings.mp4Bitrate || '5000000';
+                    gifQuality.value = metadata.settings.gifQuality || '10';
+                    gifDither.value = metadata.settings.gifDither || 'false';
+                    cropRect = metadata.settings.cropRect || null;
+                    viewMode = metadata.settings.viewMode || 'list';
+
+                    // Trigger format change to show correct options
+                    formatSelector.dispatchEvent(new Event('change'));
+                }
+
+                // Count total frames to load
+                let totalFrames = 0;
+                metadata.clips.forEach(clipMeta => {
+                    totalFrames += clipMeta.framesCount;
+                });
+
+                // Load clips
+                let loadedFrames = 0;
+                for (const clipMeta of metadata.clips) {
+                    const clipFolder = zip.folder(`clip_${clipMeta.clipIndex}`);
+                    if (!clipFolder) {
+                        console.warn(`Clip folder not found: clip_${clipMeta.clipIndex}`);
+                        continue;
+                    }
+
+                    // Load frames
+                    const frames = [];
+                    for (let i = 0; i < clipMeta.framesCount; i++) {
+                        const frameFile = clipFolder.file(`frame_${i}.png`);
+                        if (!frameFile) {
+                            console.warn(`Frame not found: clip_${clipMeta.clipIndex}/frame_${i}.png`);
+                            continue;
+                        }
+
+                        const blob = await frameFile.async('blob');
+                        const img = await createImageBitmap(blob);
+
+                        // Convert to ImageData
+                        const canvas = document.createElement('canvas');
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        const imageData = ctx.getImageData(0, 0, img.width, img.height);
+
+                        frames.push(imageData);
+                        img.close();
+
+                        loadedFrames++;
+                        const progress = Math.round((loadedFrames / totalFrames) * 100);
+                        progressBar.style.width = `${progress}%`;
+                        loading.textContent = `Loading frames: ${loadedFrames}/${totalFrames} (${progress}%)`;
+
+                        // Allow UI updates
+                        if (i % 10 === 0) {
+                            await new Promise(resolve => setTimeout(resolve, 0));
+                        }
+                    }
+
+                    // Reconstruct clip object
+                    const clip = {
+                        id: clipMeta.id || `clip-${Date.now()}-${Math.random()}`,
+                        name: clipMeta.name,
+                        width: clipMeta.width,
+                        height: clipMeta.height,
+                        duration: clipMeta.duration,
+                        totalFrames: clipMeta.totalFrames,
+                        startFrame: clipMeta.startFrame,
+                        endFrame: clipMeta.endFrame,
+                        currentFrame: clipMeta.currentFrame,
+                        cropRect: clipMeta.cropRect,
+                        nativeFps: clipMeta.nativeFps,
+                        bitrate: clipMeta.bitrate,
+                        frames: frames,
+                        viewerOpen: true,
+                        activeHandle: 'start'
+                    };
+
+                    clips.push(clip);
+                }
+
+                // Render UI
+                renderClips();
+                fpsSelector.disabled = false;
+                fpsSelector.style.opacity = '1';
+                downloadControls.style.display = 'block';
+                autoSelectBitrate();
+                setStatus(`Project loaded: ${clips.length} clip(s) restored.`);
+                updateSizeEstimate();
+
+            } catch (error) {
+                console.error('Error loading project:', error);
+                alert('Failed to load project: ' + error.message);
+                setStatus('Error loading project.');
+                reset();
+            } finally {
+                loading.classList.remove('active');
+                progressContainer.style.display = 'none';
+            }
         }
 
         async function addFiles(fileList) {
