@@ -1757,7 +1757,14 @@
             const ctx = canvas.getContext('2d');
             const srcX = crop ? crop.x : 0;
             const srcY = crop ? crop.y : 0;
-            ctx.drawImage(frame, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
+
+            // Frames are stored as ImageData - convert to drawable format
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = frame.width;
+            tempCanvas.height = frame.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.putImageData(frame, 0, 0);
+            ctx.drawImage(tempCanvas, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
         }
 
         function updateClipThumbnails(clip) {
@@ -1970,7 +1977,8 @@
                 canvas.width = frame.width;
                 canvas.height = frame.height;
             }
-            ctx.drawImage(frame, 0, 0);
+            // Frames are now stored as ImageData for mobile stability
+            ctx.putImageData(frame, 0, 0);
 
             if (rangeStartInput) rangeStartInput.value = String(clip.startFrame + 1);
             if (rangeEndInput) rangeEndInput.value = String(clip.endFrame + 1);
@@ -3011,8 +3019,16 @@ function getOutputDimensions() {
             ctx.fillRect(0, 0, outW, outH);
             const srcW = frame.width || frame.displayWidth || frame.codedWidth;
             const srcH = frame.height || frame.displayHeight || frame.codedHeight;
+
+            // Frames are stored as ImageData - convert to drawable format
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = srcW;
+            tempCanvas.height = srcH;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.putImageData(frame, 0, 0);
+
             if (!srcW || !srcH) {
-                ctx.drawImage(frame, 0, 0, outW, outH);
+                ctx.drawImage(tempCanvas, 0, 0, outW, outH);
                 return;
             }
             let crop = null;
@@ -3025,9 +3041,9 @@ function getOutputDimensions() {
             const drawW = outW;
             const drawH = outW / srcRatio;
             if (crop) {
-                ctx.drawImage(frame, crop.x, crop.y, cropW, cropH, 0, 0, drawW, drawH);
+                ctx.drawImage(tempCanvas, crop.x, crop.y, cropW, cropH, 0, 0, drawW, drawH);
             } else {
-                ctx.drawImage(frame, 0, 0, drawW, drawH);
+                ctx.drawImage(tempCanvas, 0, 0, drawW, drawH);
             }
         }
 
