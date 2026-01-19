@@ -1768,17 +1768,9 @@ async function encodeFramesWithCanvas(options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback and object frames
+            // Handle ImageData fallback
             if (frame instanceof ImageData) {
                 ctx.putImageData(frame, 0, 0);
-            } else if (frame && typeof frame === 'object' && 'frame' in frame) {
-                // Handle { frame: ImageData/ImageBitmap, clip: ... } structure
-                const actualFrame = frame.frame;
-                if (actualFrame instanceof ImageData) {
-                    ctx.putImageData(actualFrame, 0, 0);
-                } else {
-                    ctx.drawImage(actualFrame, 0, 0, width, height);
-                }
             } else {
                 ctx.drawImage(frame, 0, 0, width, height);
             }
@@ -1860,17 +1852,9 @@ async function encodeGif(options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback and object frames
+            // Handle ImageData fallback
             if (frame instanceof ImageData) {
                 ctx.putImageData(frame, 0, 0);
-            } else if (frame && typeof frame === 'object' && 'frame' in frame) {
-                // Handle { frame: ImageData/ImageBitmap, clip: ... } structure
-                const actualFrame = frame.frame;
-                if (actualFrame instanceof ImageData) {
-                    ctx.putImageData(actualFrame, 0, 0);
-                } else {
-                    ctx.drawImage(actualFrame, 0, 0, width, height);
-                }
             } else {
                 ctx.drawImage(frame, 0, 0, width, height);
             }
@@ -1954,17 +1938,9 @@ async function encodeFramesWithEncoder(encoder, options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback and object frames
+            // Handle ImageData fallback
             if (frame instanceof ImageData) {
                 ctx.putImageData(frame, 0, 0);
-            } else if (frame && typeof frame === 'object' && 'frame' in frame) {
-                // Handle { frame: ImageData/ImageBitmap, clip: ... } structure
-                const actualFrame = frame.frame;
-                if (actualFrame instanceof ImageData) {
-                    ctx.putImageData(actualFrame, 0, 0);
-                } else {
-                    ctx.drawImage(actualFrame, 0, 0, width, height);
-                }
             } else {
                 ctx.drawImage(frame, 0, 0, width, height);
             }
