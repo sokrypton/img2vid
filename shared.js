@@ -80,38 +80,6 @@ function estimateFps(demuxed) {
     return null;
 }
 
-// ImageData conversion utilities for better mobile stability
-// ImageData is more stable than ImageBitmap across tab switches
-async function bitmapToImageData(bitmap) {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(bitmap, 0, 0);
-    return ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-}
-
-function drawImageData(ctx, imageData, dx, dy, dWidth, dHeight) {
-    // If no scaling needed, use putImageData for best performance
-    if (dx === 0 && dy === 0 && dWidth === undefined && dHeight === undefined) {
-        ctx.putImageData(imageData, 0, 0);
-        return;
-    }
-
-    // For scaling or positioning, create temp canvas
-    const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = imageData.width;
-    tempCanvas.height = imageData.height;
-    const tempCtx = tempCanvas.getContext('2d');
-    tempCtx.putImageData(imageData, 0, 0);
-
-    if (dWidth !== undefined && dHeight !== undefined) {
-        ctx.drawImage(tempCanvas, dx, dy, dWidth, dHeight);
-    } else {
-        ctx.drawImage(tempCanvas, dx, dy);
-    }
-}
-
 function parseMp4(buffer) {
     const view = new DataView(buffer);
     const topLevel = [];
@@ -1257,12 +1225,7 @@ async function extractFramesWithPlayback(videoFile, demuxed, options = {}) {
             fullCtx.drawImage(video, 0, 0, width, height);
             bitmap = await createImageBitmap(fullCanvas);
         }
-        // Convert to ImageData for mobile stability across tab switches
-        const imageData = await bitmapToImageData(bitmap);
-        if (bitmap.close) {
-            bitmap.close();
-        }
-        frames.push(imageData);
+        frames.push(bitmap);
     }
 
     const baseRate = options.playbackRate || 1.0;
@@ -1433,7 +1396,7 @@ async function extractFramesWithWebCodecs(videoFile, demuxed, options = {}) {
                         duplicateTimestampCount++;
                     }
 
-                    // Convert VideoFrame to ImageData for mobile stability
+                    // Convert VideoFrame to ImageBitmap for consistent storage
                     const bitmap = await createImageBitmap(videoFrame);
                     if (checkDuplicates) {
                         const hash = computeFrameHash(bitmap);
@@ -1441,11 +1404,7 @@ async function extractFramesWithWebCodecs(videoFile, demuxed, options = {}) {
                         lastHash = hash;
                     }
                     if (shouldCapture) {
-                        const imageData = await bitmapToImageData(bitmap);
-                        frames.push(imageData);
-                        if (bitmap.close) {
-                            bitmap.close();
-                        }
+                        frames.push(bitmap);
                     } else if (bitmap.close) {
                         bitmap.close();
                     }
@@ -1768,12 +1727,7 @@ async function encodeFramesWithCanvas(options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback
-            if (frame instanceof ImageData) {
-                ctx.putImageData(frame, 0, 0);
-            } else {
-                ctx.drawImage(frame, 0, 0, width, height);
-            }
+            ctx.drawImage(frame, 0, 0, width, height);
         }
 
         // Backpressure: Wait if encoder queue is full (prevents frame drops)
@@ -1852,12 +1806,7 @@ async function encodeGif(options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback
-            if (frame instanceof ImageData) {
-                ctx.putImageData(frame, 0, 0);
-            } else {
-                ctx.drawImage(frame, 0, 0, width, height);
-            }
+            ctx.drawImage(frame, 0, 0, width, height);
         }
 
         // Add canvas to GIF
@@ -1938,12 +1887,7 @@ async function encodeFramesWithEncoder(encoder, options) {
         if (drawFrame) {
             drawFrame(ctx, frame, i);
         } else {
-            // Handle ImageData fallback
-            if (frame instanceof ImageData) {
-                ctx.putImageData(frame, 0, 0);
-            } else {
-                ctx.drawImage(frame, 0, 0, width, height);
-            }
+            ctx.drawImage(frame, 0, 0, width, height);
         }
 
         // Backpressure: Wait if encoder queue is full
