@@ -430,7 +430,7 @@ No setup, no internet, no dependencies needed!
             <input type="number" id="aspectRatioInput" value="1080" min="100" max="4000" style="width: 80px; padding: 5px;">
             <span>px</span>
             <label style="margin-left: 15px; cursor: pointer;">
-                <input type="checkbox" id="autoResizeOutput" style="margin-right: 5px;">
+                <input type="checkbox" id="autoResizeOutput" checked style="margin-right: 5px;">
                 <span style="font-size: 13px;">Auto-resize output to target width</span>
             </label>
         </div>
@@ -1022,13 +1022,14 @@ No setup, no internet, no dependencies needed!
             return { dataURL, extension };
         }
 
-        // Helper function to resize image to target width
-        function resizeImageToTargetWidth(img) {
+        // Helper function to resize image to target width (callback-based to avoid race condition)
+        function resizeImageToTargetWidth(img, callback) {
             const targetWidth = getTargetWidth();
 
-            // If image is already at target width or auto-resize is disabled, return as-is
+            // If image is already at target width or auto-resize is disabled, return original immediately
             if (img.width === targetWidth || !autoResizeOutput.checked) {
-                return img;
+                callback(img);
+                return;
             }
 
             const targetHeight = Math.round(img.height * targetWidth / img.width);
@@ -1042,8 +1043,8 @@ No setup, no internet, no dependencies needed!
             ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
 
             const resizedImg = new Image();
+            resizedImg.onload = () => callback(resizedImg);
             resizedImg.src = canvas.toDataURL('image/png');
-            return resizedImg;
         }
 
         // IMAGE OPERATIONS
@@ -1087,8 +1088,7 @@ No setup, no internet, no dependencies needed!
             const newImg = new Image();
             newImg.onload = () => {
                 // Apply auto-resize if enabled
-                const resizedImg = resizeImageToTargetWidth(newImg);
-                resizedImg.onload = () => {
+                resizeImageToTargetWidth(newImg, (resizedImg) => {
                     currentImage = resizedImg;  // Update current image
                     showImage(resizedImg);
                     downloadLink.download = `${currentFileName}-extended.png`;
@@ -1103,11 +1103,7 @@ No setup, no internet, no dependencies needed!
                     }
                     info.textContent = infoText;
                     updateMathHelper();
-                };
-                if (resizedImg === newImg) {
-                    // If no resize was needed, trigger onload manually
-                    resizedImg.onload();
-                }
+                });
             };
             newImg.src = dataURL;
         });
@@ -1142,8 +1138,7 @@ No setup, no internet, no dependencies needed!
             const newImg = new Image();
             newImg.onload = () => {
                 // Apply auto-resize if enabled
-                const resizedImg = resizeImageToTargetWidth(newImg);
-                resizedImg.onload = () => {
+                resizeImageToTargetWidth(newImg, (resizedImg) => {
                     currentImage = resizedImg;  // Update current image
                     showImage(resizedImg);
                     downloadLink.download = `${currentFileName}-replaced.png`;
@@ -1152,11 +1147,7 @@ No setup, no internet, no dependencies needed!
                         infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
                     }
                     info.textContent = infoText;
-                };
-                if (resizedImg === newImg) {
-                    // If no resize was needed, trigger onload manually
-                    resizedImg.onload();
-                }
+                });
             };
             newImg.src = dataURL;
         });
@@ -1191,8 +1182,7 @@ No setup, no internet, no dependencies needed!
             const newImg = new Image();
             newImg.onload = () => {
                 // Apply auto-resize if enabled
-                const resizedImg = resizeImageToTargetWidth(newImg);
-                resizedImg.onload = () => {
+                resizeImageToTargetWidth(newImg, (resizedImg) => {
                     currentImage = resizedImg;  // Update current image
                     showImage(resizedImg);
                     downloadLink.download = `${currentFileName}-cropped.png`;
@@ -1201,11 +1191,7 @@ No setup, no internet, no dependencies needed!
                         infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
                     }
                     info.textContent = infoText;
-                };
-                if (resizedImg === newImg) {
-                    // If no resize was needed, trigger onload manually
-                    resizedImg.onload();
-                }
+                });
             };
             newImg.src = dataURL;
         });
@@ -1399,8 +1385,7 @@ No setup, no internet, no dependencies needed!
             const img = new Image();
             img.onload = () => {
                 // Apply auto-resize if enabled
-                const resizedImg = resizeImageToTargetWidth(img);
-                resizedImg.onload = () => {
+                resizeImageToTargetWidth(img, (resizedImg) => {
                     currentImage = resizedImg;
                     showImage(resizedImg);
                     let infoText = `${w} × ${h} px (references added to bottom ${refHeight}px)`;
@@ -1408,11 +1393,7 @@ No setup, no internet, no dependencies needed!
                         infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
                     }
                     info.textContent = infoText;
-                };
-                if (resizedImg === img) {
-                    // If no resize was needed, trigger onload manually
-                    resizedImg.onload();
-                }
+                });
             };
             img.src = dataURL;
         }
