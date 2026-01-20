@@ -429,6 +429,10 @@ No setup, no internet, no dependencies needed!
             <label for="aspectRatioInput">Target width (px): </label>
             <input type="number" id="aspectRatioInput" value="1080" min="100" max="4000" style="width: 80px; padding: 5px;">
             <span>px</span>
+            <label style="margin-left: 15px; cursor: pointer;">
+                <input type="checkbox" id="autoResizeOutput" style="margin-right: 5px;">
+                <span style="font-size: 13px;">Auto-resize output to target width</span>
+            </label>
         </div>
         
         <div id="logoHeightSettings" style="display:none; margin-bottom: 15px;">
@@ -528,6 +532,7 @@ No setup, no internet, no dependencies needed!
         const totalFramesDisplay = document.getElementById('totalFramesDisplay');
         const imageSettings = document.getElementById('imageSettings');
         const logoHeightSettings = document.getElementById('logoHeightSettings');
+        const autoResizeOutput = document.getElementById('autoResizeOutput');
 
         // Format selector elements
         const formatSettings = document.getElementById('formatSettings');
@@ -1017,6 +1022,30 @@ No setup, no internet, no dependencies needed!
             return { dataURL, extension };
         }
 
+        // Helper function to resize image to target width
+        function resizeImageToTargetWidth(img) {
+            const targetWidth = getTargetWidth();
+
+            // If image is already at target width or auto-resize is disabled, return as-is
+            if (img.width === targetWidth || !autoResizeOutput.checked) {
+                return img;
+            }
+
+            const targetHeight = Math.round(img.height * targetWidth / img.width);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+            const resizedImg = new Image();
+            resizedImg.src = canvas.toDataURL('image/png');
+            return resizedImg;
+        }
+
         // IMAGE OPERATIONS
         extendBtn.addEventListener('click', () => {
             if (!currentImage) return;
@@ -1057,14 +1086,28 @@ No setup, no internet, no dependencies needed!
             const dataURL = canvas.toDataURL('image/png');
             const newImg = new Image();
             newImg.onload = () => {
-                currentImage = newImg;  // Update current image
-                showImage(newImg);
-                downloadLink.download = `${currentFileName}-extended.png`;
-                
-                // Calculate what the output will be at target width
-                const outputHeight = Math.round(targetWidth * newHeight / w);
-                info.textContent = `${w} × ${newHeight} px (added ${pixelsToAdd}px) → ${targetWidth}p: ${targetWidth}×${outputHeight}px → after crop: ${targetWidth}×${originalAtTarget}px ✓`;
-                updateMathHelper();
+                // Apply auto-resize if enabled
+                const resizedImg = resizeImageToTargetWidth(newImg);
+                resizedImg.onload = () => {
+                    currentImage = resizedImg;  // Update current image
+                    showImage(resizedImg);
+                    downloadLink.download = `${currentFileName}-extended.png`;
+
+                    // Calculate what the output will be at target width
+                    const outputHeight = Math.round(targetWidth * newHeight / w);
+                    let infoText = `${w} × ${newHeight} px (added ${pixelsToAdd}px)`;
+                    if (autoResizeOutput.checked) {
+                        infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
+                    } else {
+                        infoText += ` → ${targetWidth}p: ${targetWidth}×${outputHeight}px → after crop: ${targetWidth}×${originalAtTarget}px ✓`;
+                    }
+                    info.textContent = infoText;
+                    updateMathHelper();
+                };
+                if (resizedImg === newImg) {
+                    // If no resize was needed, trigger onload manually
+                    resizedImg.onload();
+                }
             };
             newImg.src = dataURL;
         });
@@ -1098,10 +1141,22 @@ No setup, no internet, no dependencies needed!
             const dataURL = canvas.toDataURL('image/png');
             const newImg = new Image();
             newImg.onload = () => {
-                currentImage = newImg;  // Update current image
-                showImage(newImg);
-                downloadLink.download = `${currentFileName}-replaced.png`;
-                info.textContent = `${w} × ${h} px (bottom ${pixels}px replaced with black)`;
+                // Apply auto-resize if enabled
+                const resizedImg = resizeImageToTargetWidth(newImg);
+                resizedImg.onload = () => {
+                    currentImage = resizedImg;  // Update current image
+                    showImage(resizedImg);
+                    downloadLink.download = `${currentFileName}-replaced.png`;
+                    let infoText = `${w} × ${h} px (bottom ${pixels}px replaced with black)`;
+                    if (autoResizeOutput.checked) {
+                        infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
+                    }
+                    info.textContent = infoText;
+                };
+                if (resizedImg === newImg) {
+                    // If no resize was needed, trigger onload manually
+                    resizedImg.onload();
+                }
             };
             newImg.src = dataURL;
         });
@@ -1135,10 +1190,22 @@ No setup, no internet, no dependencies needed!
             const dataURL = canvas.toDataURL('image/png');
             const newImg = new Image();
             newImg.onload = () => {
-                currentImage = newImg;  // Update current image
-                showImage(newImg);
-                downloadLink.download = `${currentFileName}-cropped.png`;
-                info.textContent = `${w} × ${newHeight} px (removed ${pixels}px from bottom)`;
+                // Apply auto-resize if enabled
+                const resizedImg = resizeImageToTargetWidth(newImg);
+                resizedImg.onload = () => {
+                    currentImage = resizedImg;  // Update current image
+                    showImage(resizedImg);
+                    downloadLink.download = `${currentFileName}-cropped.png`;
+                    let infoText = `${w} × ${newHeight} px (removed ${pixels}px from bottom)`;
+                    if (autoResizeOutput.checked) {
+                        infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
+                    }
+                    info.textContent = infoText;
+                };
+                if (resizedImg === newImg) {
+                    // If no resize was needed, trigger onload manually
+                    resizedImg.onload();
+                }
             };
             newImg.src = dataURL;
         });
@@ -1331,9 +1398,21 @@ No setup, no internet, no dependencies needed!
             const dataURL = canvas.toDataURL('image/png');
             const img = new Image();
             img.onload = () => {
-                currentImage = img;
-                showImage(img);
-                info.textContent = `${w} × ${h} px (references added to bottom ${refHeight}px)`;
+                // Apply auto-resize if enabled
+                const resizedImg = resizeImageToTargetWidth(img);
+                resizedImg.onload = () => {
+                    currentImage = resizedImg;
+                    showImage(resizedImg);
+                    let infoText = `${w} × ${h} px (references added to bottom ${refHeight}px)`;
+                    if (autoResizeOutput.checked) {
+                        infoText += ` → resized to ${resizedImg.width}×${resizedImg.height}px`;
+                    }
+                    info.textContent = infoText;
+                };
+                if (resizedImg === img) {
+                    // If no resize was needed, trigger onload manually
+                    resizedImg.onload();
+                }
             };
             img.src = dataURL;
         }
